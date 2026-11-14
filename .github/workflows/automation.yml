@@ -1,7 +1,5 @@
 name: Europa automation
 on:
-  schedule:
-    - cron: '37,57 * * * *' # Reserve-only recovery; never sends a Telegram post.
   workflow_dispatch:
     inputs:
       mode:
