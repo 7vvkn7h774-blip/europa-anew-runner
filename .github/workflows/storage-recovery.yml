@@ -37,14 +37,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          repository: 7vvkn7h774-blip/europa-anew
+          repository: 7vvkn7h774-blip/europa-anew-runtime
           clean: false
           token: ${{ secrets.STATE_GITHUB_TOKEN }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          path: .runner
-          ref: main
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -58,7 +53,6 @@ jobs:
           EUROPA_TELEGRAM_ONLY: 'true'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STATE_REPOSITORY: 7vvkn7h774-blip/europa-anew-runtime
-          LEGACY_STATE_REPOSITORY: 7vvkn7h774-blip/europa-anew
           STATE_GITHUB_TOKEN: ${{ secrets.STATE_GITHUB_TOKEN }}
           APPROVAL_RELAY_SECRET: ${{ secrets.APPROVAL_RELAY_SECRET }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -76,6 +70,4 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           AUTO_DRAFT_ENABLED: ${{ vars.AUTO_DRAFT_ENABLED || 'true' }}
           AUTO_DRAFT_FREE_TIER_CONFIRMED: ${{ vars.AUTO_DRAFT_FREE_TIER_CONFIRMED || 'true' }}
-        run: |
-          python .runner/migrate_source.py
-          python .runner/storage_adapter.py
+        run: python tools/storage_adapter.py
