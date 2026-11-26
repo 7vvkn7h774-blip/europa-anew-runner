@@ -124,7 +124,21 @@ def install():
                 print('Private release snapshot restored and verified',flush=True)
             else:
                 if self.store.get() is not None:raise ValueError('Snapshot release exists but no valid state; manual recovery required')
-                super().load(initialize)
+                legacy=os.environ.get('LEGACY_STATE_REPOSITORY')
+                if legacy and legacy!=self.real.repo:
+                    self.client=cloud.GitHub(legacy,self.real.token)
+                    try:super().load(False)
+                    finally:self.client=self.real
+                    db=sqlite3.connect(self.root/'queue.sqlite')
+                    try:
+                        for key,value in db.execute("SELECT key,value FROM meta WHERE key LIKE 'archived-bundle:%'").fetchall():
+                            record=json.loads(value)
+                            if 'commit' in record:
+                                record.setdefault('repository',legacy)
+                                db.execute('UPDATE meta SET value=? WHERE key=?',(json.dumps(record),key))
+                        db.commit()
+                    finally:db.close()
+                else:super().load(initialize)
                 print('Legacy private state restored for migration',flush=True)
         def checkpoint(self,queue):
             memory=MemoryGit(self.real,self.snapshot_files or {})
