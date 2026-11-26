@@ -1,8 +1,5 @@
 name: Private delivery recovery
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/storage-recovery.yml']
   workflow_dispatch:
 permissions:
   contents: read
