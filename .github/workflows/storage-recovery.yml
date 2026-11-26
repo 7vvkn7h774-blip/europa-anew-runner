@@ -71,3 +71,5 @@ jobs:
           AUTO_DRAFT_ENABLED: ${{ vars.AUTO_DRAFT_ENABLED || 'true' }}
           AUTO_DRAFT_FREE_TIER_CONFIRMED: ${{ vars.AUTO_DRAFT_FREE_TIER_CONFIRMED || 'true' }}
         run: python tools/storage_adapter.py
+
+# Verify restored state with reviewed photo additions, 2026-11-26.
