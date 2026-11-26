@@ -150,6 +150,15 @@ def install():
                 raw=pack(memory.files)
                 asset=self.store.upload('state-'+str(time.time_ns()),raw)
                 self.snapshot_files=dict(memory.files)
+                try:
+                    status=json.loads(memory.files.get('bundles/run-status.json',b'{}'))
+                    diagnostic=json.loads(memory.files.get('bundles/refill-diagnostics.json',b'{}'))
+                    status['snapshot_asset_id']=asset['id']
+                    status['recent_failures']=diagnostic.get('recent_failures',[])[:8]
+                    status['budgets']=diagnostic.get('budgets',{})
+                    body=json.dumps(status,ensure_ascii=False)
+                    if len(body.encode())<110000:self.store.request('PATCH',f"/releases/{self.store.get()['id']}",{'body':body})
+                except (ValueError,requests.RequestException):print('Private status summary update deferred',flush=True)
                 print(json.dumps({'checkpoint':'verified','asset_id':asset['id'],'bytes':len(raw)}),flush=True)
             except BaseException:
                 self.known,self.head,self.tree=previous;raise
@@ -178,4 +187,10 @@ def install():
 
 if __name__=='__main__':
     import runpy,sys
-    sys.path.insert(0,str(Path.cwd()));install();runpy.run_path('tools/run_cloud.py',run_name='__main__')
+    sys.path.insert(0,str(Path.cwd()));install()
+    try:runpy.run_path('tools/run_cloud.py',run_name='__main__')
+    finally:
+        report=Path('data/automation-report.json')
+        if report.exists():
+            result=json.loads(report.read_text());delivery=result.get('telegram_delivery',{})
+            print(json.dumps({'result_ok':result.get('ok'),'delivered_count':len(delivery.get('delivered',[])),'remaining_ready':delivery.get('remaining_ready')}),flush=True)
