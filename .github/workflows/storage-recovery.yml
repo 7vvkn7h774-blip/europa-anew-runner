@@ -57,7 +57,8 @@ jobs:
         env:
           EUROPA_TELEGRAM_ONLY: 'true'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STATE_REPOSITORY: 7vvkn7h774-blip/europa-anew
+          STATE_REPOSITORY: 7vvkn7h774-blip/europa-anew-runtime
+          LEGACY_STATE_REPOSITORY: 7vvkn7h774-blip/europa-anew
           STATE_GITHUB_TOKEN: ${{ secrets.STATE_GITHUB_TOKEN }}
           APPROVAL_RELAY_SECRET: ${{ secrets.APPROVAL_RELAY_SECRET }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -75,4 +76,6 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           AUTO_DRAFT_ENABLED: ${{ vars.AUTO_DRAFT_ENABLED || 'true' }}
           AUTO_DRAFT_FREE_TIER_CONFIRMED: ${{ vars.AUTO_DRAFT_FREE_TIER_CONFIRMED || 'true' }}
-        run: python .runner/storage_adapter.py
+        run: |
+          python .runner/migrate_source.py
+          python .runner/storage_adapter.py
