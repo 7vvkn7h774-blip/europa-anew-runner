@@ -1,7 +1,5 @@
 name: Editorial and photo verification
 on:
-  push:
-    paths: ['.github/workflows/editorial-verification.yml']
   workflow_dispatch:
 permissions:
   contents: read
