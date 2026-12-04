@@ -1,7 +1,5 @@
 name: Clear stale unstarted queue
 on:
-  push:
-    paths: ['.github/workflows/clear-stale-queue.yml']
   workflow_dispatch:
 permissions:
   actions: write
