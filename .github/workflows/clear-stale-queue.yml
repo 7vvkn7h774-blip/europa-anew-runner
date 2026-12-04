@@ -1,0 +1,40 @@
+name: Clear stale unstarted queue
+on:
+  push:
+    paths: ['.github/workflows/clear-stale-queue.yml']
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  clear:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cancel only old unstarted production runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: python
+        run: |
+          import os, json, urllib.request
+          base = 'https://api.github.com/repos/' + os.environ['GH_REPO']
+          def api(path, method='GET'):
+              req = urllib.request.Request(base + path, method=method, headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  raw=r.read()
+                  return json.loads(raw) if raw else {}
+          cutoff='2026-12-04T20:25:27Z'
+          candidates=[]
+          for page in range(1,4):
+              for run in api('/actions/runs?per_page=100&page='+str(page))['workflow_runs']:
+                  if run.get('path')=='.github/workflows/automation.yml' and run['status']=='pending' and run['created_at']<cutoff:
+                      candidates.append(run['id'])
+          cancelled=0
+          for run_id in candidates:
+              path='/actions/runs/'+str(run_id)
+              current=api(path)
+              if current['status']=='pending' and not api(path+'/jobs')['jobs']:
+                  api(path+'/cancel','POST')
+                  cancelled+=1
+          print(json.dumps({'cancelled_unstarted_stale_runs':cancelled,'active_runs_interrupted':0}))
