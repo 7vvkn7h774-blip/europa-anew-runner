@@ -1,7 +1,5 @@
 name: Storage recovery and Telegram verification
 on:
-  push:
-    paths: [.github/workflows/storage-verification.yml]
   workflow_dispatch:
     inputs:
       mode:
