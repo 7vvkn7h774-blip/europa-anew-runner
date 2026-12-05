@@ -1,0 +1,121 @@
+name: State integrity diagnosis
+on:
+  push:
+    paths: [.github/workflows/state-diagnosis.yml]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run makes samples only; review sends private previews; live may publish approved Instagram posts'
+        type: choice
+        options: [dry-run, check, review, live, recover, telegram-test, callback, hourly, refill]
+        default: dry-run
+      scheduled_payload:
+        type: string
+        description: 'Signed Cloudflare hourly receipt; leave empty for manual tests'
+      refill_generation:
+        type: string
+        default: '0'
+        description: 'Internal reserve continuation counter'
+      callback_payload:
+        type: string
+        description: 'Signed Telegram relay only'
+      review_story:
+        description: 'Private review only: retry one existing story through all normal checks'
+        type: string
+      trial_story:
+        description: 'Live trial only: publish this exact story ID; leave empty for normal operation'
+        type: string
+      initialize_state:
+        description: 'FIRST installation only. Never select this to recover lost state.'
+        type: boolean
+        default: false
+      recovery_story:
+        description: 'Recover only: exact story ID'
+        type: string
+      recovery_platform:
+        description: 'Recover only: platform to reconcile'
+        type: choice
+        options: [instagram, buffer]
+      recovery_outcome:
+        description: 'Recover only: published means verified Instagram publication / verified Buffer submission'
+        type: choice
+        options: [not-published, published]
+      recovery_remote_id:
+        description: 'Recover only: verified Instagram media ID or Buffer post ID'
+        type: string
+      recovery_notes:
+        description: 'Recover only: investigation details; no secrets'
+        type: string
+      recovery_confirmed:
+        description: 'I checked the remote account/container/queue and confirmed the outcome'
+        type: boolean
+        default: false
+  # Hourly dispatch is owned by the deployed Cloudflare Cron Trigger.
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: europa-production
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      REQUESTED_MODE: ${{ github.event_name == 'schedule' && 'refill' || inputs.mode || 'dry-run' }}
+      SCHEDULED_PAYLOAD: ${{ inputs.scheduled_payload }}
+      REFILL_GENERATION: ${{ inputs.refill_generation || '0' }}
+      CALLBACK_PAYLOAD: ${{ inputs.callback_payload }}
+      TELEGRAM_WEBHOOK_ENABLED: ${{ vars.TELEGRAM_WEBHOOK_ENABLED || 'true' }}
+      REVIEW_STORY: ${{ inputs.review_story }}
+      TRIAL_STORY: ${{ inputs.trial_story }}
+      INITIALIZE_STATE: ${{ inputs.initialize_state && 'true' || 'false' }}
+      EUROPA_ENABLE_TIKTOK_BUFFER: ${{ vars.EUROPA_ENABLE_TIKTOK_BUFFER || 'false' }}
+      EUROPA_ENABLE_PUBLISH: 'false'
+      RECOVERY_STORY: ${{ inputs.recovery_story }}
+      RECOVERY_PLATFORM: ${{ inputs.recovery_platform }}
+      RECOVERY_OUTCOME: ${{ inputs.recovery_outcome }}
+      RECOVERY_REMOTE_ID: ${{ inputs.recovery_remote_id }}
+      RECOVERY_NOTES: ${{ inputs.recovery_notes }}
+      RECOVERY_CONFIRMED: ${{ inputs.recovery_confirmed && 'true' || 'false' }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: 7vvkn7h774-blip/europa-anew-runtime
+          clean: false
+          token: ${{ secrets.STATE_GITHUB_TOKEN }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: "python -m pip install --require-hashes --only-binary=:all: -r requirements.txt"
+      - name: Measure private snapshot without changes
+        env:
+          STATE_GITHUB_TOKEN: ${{ secrets.STATE_GITHUB_TOKEN }}
+        run: |
+          python - <<'PY'
+          import sys,os,io,zipfile,json,gzip,hashlib,sqlite3,tempfile
+          sys.path.insert(0,'.')
+          from tools.storage_adapter import Store,unpack
+          class Client:
+              repo='7vvkn7h774-blip/europa-anew-runtime'
+              token=os.environ['STATE_GITHUB_TOKEN']
+          s=Store(Client())
+          a=max((a for a in s.assets() if a['name'].startswith('state-')),key=lambda a:a['id'])
+          f=unpack(s.download(a)); m=json.loads(f['queue.snapshot.json'])
+          raw=gzip.decompress(b''.join(f[n] for n in m['parts']))
+          bundles=sum(sum(i.file_size for i in zipfile.ZipFile(io.BytesIO(b)).infolist()) for n,b in f.items() if n.startswith('bundles/') and n.endswith('.zip'))
+          extras=sum(len(b) for n,b in f.items() if n not in m['parts'] and not n.endswith('.zip'))
+          report=dict(asset=a['id'],db_bytes=len(raw),manifest_size=m['size'],sha_ok=hashlib.sha256(raw).hexdigest()==m['sha256'],bundle_bytes=bundles,extra_bytes=extras,total=len(raw)+bundles+extras)
+          with tempfile.NamedTemporaryFile() as t:
+              t.write(raw);t.flush();db=sqlite3.connect(t.name)
+              report['integrity']=db.execute('pragma integrity_check').fetchone()[0]
+              report['bundle_states']=db.execute('select state,count(*) from stories where bundle is not null group by state').fetchall()
+              report['delivered_bundles']=db.execute('select count(*) from stories s where bundle is not null and exists(select 1 from deliveries d where d.story=s.id and d.revision=s.revision)').fetchone()[0]
+          rel=s.get(); body=json.loads(rel['body']); body['storage_diagnosis']=report
+          s.request('PATCH',f"/releases/{rel['id']}",{'body':json.dumps(body)})
+          print('Diagnostic saved privately')
+          PY
