@@ -115,6 +115,8 @@ jobs:
               report['integrity']=db.execute('pragma integrity_check').fetchone()[0]
               report['bundle_states']=db.execute('select state,count(*) from stories where bundle is not null group by state').fetchall()
               report['delivered_bundles']=db.execute('select count(*) from stories s where bundle is not null and exists(select 1 from deliveries d where d.story=s.id and d.revision=s.revision)').fetchone()[0]
+              report['tables']=db.execute("select name,sum(pgsize) from dbstat group by name order by 2 desc").fetchall()
+              report['meta_groups']=db.execute("select substr(key,1,instr(key,':')),sum(length(value)),count(*) from meta group by 1 order by 2 desc limit 15").fetchall()
           rel=s.get(); body=json.loads(rel['body']); body['storage_diagnosis']=report
           s.request('PATCH',f"/releases/{rel['id']}",{'body':json.dumps(body)})
           print('Diagnostic saved privately')
