@@ -1,7 +1,5 @@
 name: State integrity diagnosis
 on:
-  push:
-    paths: [.github/workflows/state-diagnosis.yml]
   workflow_dispatch:
     inputs:
       mode:
